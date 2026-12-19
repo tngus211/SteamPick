@@ -9,6 +9,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 
 import com.google.gson.JsonParseException;
@@ -154,6 +157,29 @@ public class GameDAO {
             }
         }
         return list;
+    }
+
+    // 여러 게임의 장르를 한 번에 조회 (steam_app_id -> 장르 목록). DB 에 장르가 없는 게임은 결과에 없음
+    public Map<Long, List<String>> findGenresByAppIds(Collection<Long> appIds) throws SQLException {
+        Map<Long, List<String>> result = new HashMap<>();
+        if (appIds == null || appIds.isEmpty()) return result;
+        StringBuilder in = new StringBuilder();
+        for (int k = 0; k < appIds.size(); k++) in.append(k == 0 ? "?" : ",?");
+        String sql = "SELECT g.steam_app_id, ge.genre_name FROM games g "
+                + "JOIN game_genres gg ON gg.game_id = g.game_id "
+                + "JOIN genres ge ON ge.genre_id = gg.genre_id "
+                + "WHERE g.steam_app_id IN (" + in + ") ORDER BY ge.genre_id";
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            int i = 1;
+            for (Long id : appIds) ps.setLong(i++, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getString(2));
+                }
+            }
+        }
+        return result;
     }
 
     // games 테이블 한 행 -> GameDTO (FavoriteDAO 에서도 사용)

@@ -18,7 +18,7 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-// GET /api/games?budget=&sort=&page=&q=   게임 목록/검색
+// GET /api/games?budget=&sort=&page=&q=&genre=   게임 목록/검색 (genre: 스팀 공식 장르)
 // GET /api/games/bundle?budget=&count=    예산 맞춤 묶음 추천 (배낭 문제 DP)
 // GET /api/games/{appId}                  게임 상세 (역대 최저가 판단 포함)
 // GET /api/games/{appId}/reviews?page=    리뷰 목록 + 평균 평점
@@ -37,7 +37,7 @@ public class GameApiServlet extends BaseApiServlet {
             String[] parts = WebUtil.pathParts(req);
             if (parts.length == 0) {
                 JsonResponse.ok(resp, gameService.listDeals(req.getParameter("budget"), req.getParameter("sort"),
-                        req.getParameter("page"), req.getParameter("q")));
+                        req.getParameter("page"), req.getParameter("q"), req.getParameter("genre")));
             } else if (parts.length == 1 && "bundle".equals(parts[0])) {
                 JsonResponse.ok(resp, bundleService.recommend(req.getParameter("budget"), req.getParameter("count")));
             } else if (parts.length == 1) {

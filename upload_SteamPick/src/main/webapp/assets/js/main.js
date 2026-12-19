@@ -6,6 +6,7 @@
   var budgetInput = document.getElementById('budget');
   var sortSelect = document.getElementById('sort');
   var qInput = document.getElementById('q');
+  var genreSelect = document.getElementById('genre');
   var grid = document.getElementById('gameGrid');
   var statusBox = document.getElementById('listStatus');
   var pager = document.getElementById('pager');
@@ -17,12 +18,15 @@
     budget: SP.digits(params.has('budget') ? params.get('budget') : SP.savedBudget()),
     sort: params.get('sort') || 'savings',
     q: params.get('q') || '',
+    genre: params.get('genre') || '',
     page: Math.min(9, Math.max(0, parseInt(params.get('page') || '0', 10) || 0))   // 목록은 10페이지(0~9)까지
   };
   budgetInput.value = state.budget ? SP.num(state.budget) : '';
   sortSelect.value = state.sort;
   if (!sortSelect.value) { sortSelect.value = 'savings'; state.sort = 'savings'; }
   qInput.value = state.q;
+  genreSelect.value = state.genre;
+  if (!genreSelect.value) state.genre = '';
 
   // 예산 입력 시 천 단위 콤마
   budgetInput.addEventListener('input', function () {
@@ -41,6 +45,11 @@
     state.page = 0;
     load();
   });
+  genreSelect.addEventListener('change', function () {
+    readForm();
+    state.page = 0;
+    load();
+  });
   document.querySelectorAll('[data-budget]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var b = btn.getAttribute('data-budget');
@@ -55,6 +64,7 @@
     state.budget = SP.digits(budgetInput.value);
     state.sort = sortSelect.value;
     state.q = qInput.value.trim();
+    state.genre = genreSelect.value;
     SP.savedBudget(state.budget);
   }
 
@@ -63,6 +73,7 @@
     if (state.budget) p.set('budget', state.budget);
     p.set('sort', state.sort);
     if (state.q) p.set('q', state.q);
+    if (state.genre) p.set('genre', state.genre);
     p.set('page', String(state.page));
     return p.toString();
   }
@@ -81,16 +92,30 @@
       }
       var d = res.data;
       if (!d.items.length) {
-        SP.status(statusBox, 'empty', state.q
+        SP.status(statusBox, 'empty', state.genre
+          ? '이 조건에서 "' + state.genre + '" 장르 게임을 찾지 못했습니다. 처음 조회하는 게임은 장르를 확인하는 중이라 다시 검색하면 더 나올 수 있어요. 예산을 늘리거나 다른 페이지도 확인해 보세요.'
+          : state.q
           ? '"' + state.q + '" 검색 결과가 없습니다. 다른 제목(영문)으로 검색해 보세요.'
           : '조건에 맞는 할인 게임이 없습니다. 예산을 늘려 보세요.');
         return;
       }
       SP.status(statusBox, null);
 
+      // 장르 검색은 게임마다 장르를 확인하며 모으므로(서버의 Steam 호출 제한) 처음에는 일부만 나올 수 있다
+      if (d.genre && d.items.length < d.pageSize && d.page + 1 < d.totalPages) {
+        statusBox.classList.remove('d-none');
+        statusBox.appendChild(SP.el('div', {
+          className: 'alert alert-info small py-2 mb-3',
+          role: 'status',
+          text: '처음 검색하는 장르는 게임마다 장르를 확인하면서 불러오기 때문에 일부만 먼저 표시됩니다. ' +
+                '다음 페이지로 넘기거나 다시 검색하면 더 많은 게임이 표시됩니다.'
+        }));
+      }
+
       var parts = [];
       if (d.budgetKrw) parts.push('예산 ' + SP.krw(d.budgetKrw) + ' (약 $' + d.upperPriceUsd + ') 이하');
       if (d.q) parts.push('"' + d.q + '" 검색');
+      if (d.genre) parts.push('장르 ' + d.genre);
       parts.push((d.page + 1) + ' / ' + Math.max(1, d.totalPages) + ' 페이지');
       info.textContent = parts.join(' · ');
 

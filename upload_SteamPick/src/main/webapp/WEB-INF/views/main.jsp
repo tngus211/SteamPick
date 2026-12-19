@@ -13,6 +13,21 @@
       <input type="text" id="budget" class="form-control" inputmode="numeric" maxlength="11" placeholder="예: 20000" autocomplete="off">
     </div>
     <div class="col-md-3">
+      <label for="genre" class="form-label">장르</label>
+      <select id="genre" class="form-select">
+        <option value="">전체</option>
+        <option value="액션">액션</option>
+        <option value="어드벤처">어드벤처</option>
+        <option value="RPG">RPG</option>
+        <option value="전략">전략</option>
+        <option value="시뮬레이션">시뮬레이션</option>
+        <option value="인디">인디</option>
+        <option value="캐주얼">캐주얼</option>
+        <option value="레이싱">레이싱</option>
+        <option value="스포츠">스포츠</option>
+      </select>
+    </div>
+    <div class="col-md-3">
       <label for="sort" class="form-label">정렬</label>
       <select id="sort" class="form-select">
         <option value="savings">할인율 높은 순</option>
@@ -21,11 +36,11 @@
         <option value="rating">추천순 (Deal Rating)</option>
       </select>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-6">
       <label for="q" class="form-label">제목 검색 (영문)</label>
       <input type="search" id="q" class="form-control" maxlength="100" placeholder="예: portal" autocomplete="off">
     </div>
-    <div class="col-md-2 d-grid">
+    <div class="col-md-3 d-grid">
       <button type="submit" class="btn btn-sp">검색</button>
     </div>
   </form>

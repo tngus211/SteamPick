@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -40,6 +41,17 @@ public class GameService {
         SORTS.put("rating", "Deal Rating");       // 추천순
     }
 
+    // 화면에서 고를 수 있는 스팀 공식 장르 (Steam 한국어 장르 이름과 같아야 함)
+    public static final List<String> GENRES = List.of("액션", "어드벤처", "RPG", "전략", "시뮬레이션", "인디", "캐주얼", "레이싱", "스포츠");
+    private static final int GENRE_PAGE_SIZE = 60;      // 장르로 거르려고 CheapShark 에서 한 번에 훑는 개수
+    private static final int MAX_SCANS_PER_REQUEST = 4; // 한 번 요청에서 CheapShark 를 훑는 최대 횟수 (응답 지연·호출 제한 방지)
+    private static final int GENRE_SCAN_MAX_PAGES = 10; // 장르 검색이 훑는 CheapShark 최대 페이지 수 (60개 x 10)
+    private static final long GENRE_SCAN_TTL_MS = 10 * 60 * 1000L;
+    private static final Map<String, GenreScan> GENRE_SCANS = new ConcurrentHashMap<>();
+    private static final int MAX_GENRE_LOOKUPS = 60;    // 한 번 요청에서 Steam 에 새로 물어볼 최대 게임 수 (호출 제한 방지)
+    // 한 번 알아낸 장르는 서버가 켜져 있는 동안 기억 (다음 검색부터 Steam 호출 없이 바로 거름)
+    private static final Map<Long, List<String>> GENRE_CACHE = new ConcurrentHashMap<>();
+
     private final GameDAO gameDAO = new GameDAO();
 
     // 상세 조회 결과 (게임 + 안내 문구)
@@ -56,6 +68,15 @@ public class GameService {
     // ===================== 목록 / 검색 =====================
 
     public Map<String, Object> listDeals(String budgetStr, String sort, String pageStr, String q) throws ServiceException {
+        return listDeals(budgetStr, sort, pageStr, q, null);
+    }
+
+    public Map<String, Object> listDeals(String budgetStr, String sort, String pageStr, String q, String genreStr) throws ServiceException {
+        String genre = genreStr == null ? "" : genreStr.trim();
+        if (!genre.isEmpty() && !GENRES.contains(genre)) {
+            throw new ServiceException(400, "지원하지 않는 장르입니다.");
+        }
+        boolean byGenre = !genre.isEmpty();
         BigDecimal rate = AppConfig.exchangeRate();
         Integer budgetKrw = parseBudget(budgetStr);   // null 이면 예산 제한 없음
         BigDecimal budget = budgetKrw == null ? null : BigDecimal.valueOf(budgetKrw);
@@ -63,12 +84,6 @@ public class GameService {
         String sortKey = SORTS.containsKey(sort) ? sort : "savings";
         String keyword = q == null ? "" : q.trim();
         if (keyword.length() > 100) keyword = keyword.substring(0, 100);
-
-        Map<String, String> params = new LinkedHashMap<>();
-        params.put("storeID", AppConfig.cheapSharkStoreId());
-        params.put("pageNumber", String.valueOf(page));
-        params.put("pageSize", String.valueOf(PAGE_SIZE));
-        params.put("sortBy", SORTS.get(sortKey));
 
         Integer upperPrice = null;
         if (budget != null) {
@@ -78,10 +93,123 @@ public class GameService {
                 throw new ServiceException(400, "예산이 너무 적습니다. " + rate.setScale(0, RoundingMode.DOWN) + "원 이상 입력하세요.");
             }
             // CheapShark 는 정수 달러만 받으므로 올림(15달러)으로 요청해 $14.01~14.49 게임이 빠지지 않게 하고,
-            // 아래에서 원화 환산가가 예산을 넘는 항목($14.50~15)을 서버에서 제거한다
+            // fetchDeals 에서 원화 환산가가 예산을 넘는 항목($14.50~15)을 서버에서 제거한다
             upperPrice = usdBudget.setScale(0, RoundingMode.CEILING).intValue();
-            params.put("upperPrice", String.valueOf(upperPrice));
         }
+
+        List<GameDTO> items;
+        int totalPages;
+        int removed;
+        if (!byGenre) {
+            Fetched f = fetchDeals(page, PAGE_SIZE, sortKey, upperPrice, budget, keyword, rate);
+            items = f.items;
+            removed = f.removed;
+            totalPages = f.totalPages;
+            if (totalPages == 0 && !items.isEmpty()) totalPages = page + 1;
+            totalPages = Math.min(totalPages, MAX_PAGES);   // 너무 많으면 앞 10페이지까지만
+        } else {
+            // 장르 모드: CheapShark 를 여러 장 훑어서 해당 장르 게임을 모은 뒤, 페이지를 만든다
+            String key = genre + "|" + sortKey + "|" + (budget == null ? "" : budget.toPlainString()) + "|" + keyword;
+            GenreScan scan = genreScanFor(key);
+            synchronized (scan) {
+                // 페이지마다 "몇 번째 게임부터 보여 주는지"를 기억한다.
+                // 예) 1페이지가 21개로 끝났으면 2페이지는 22번째 게임부터 시작 → 중간 게임이 건너뛰어지지 않음
+                while (scan.pageStarts.size() <= page) {
+                    // 앞 페이지를 거치지 않고 바로 들어온 경우: 앞 페이지는 24개씩이라고 보고 시작 위치를 정한다
+                    scan.pageStarts.add(scan.pageStarts.get(scan.pageStarts.size() - 1) + PAGE_SIZE);
+                }
+                int start = scan.pageStarts.get(page);
+                // 이 페이지의 끝: 다음 페이지 시작이 이미 정해져 있으면 거기까지, 아니면 24개
+                int end = scan.pageStarts.size() > page + 1 ? scan.pageStarts.get(page + 1) : start + PAGE_SIZE;
+                int scans = 0;
+                int lookupsLeft = MAX_GENRE_LOOKUPS;   // 이번 요청에서 Steam 에 새로 물어볼 수 있는 남은 게임 수
+                while (scan.matched.size() < end && !scan.exhausted && scans < MAX_SCANS_PER_REQUEST) {
+                    Fetched f = fetchDeals(scan.nextPage, GENRE_PAGE_SIZE, sortKey, upperPrice, budget, keyword, rate);
+                    // 남은 횟수로 이 묶음의 장르를 다 확인할 수 없으면 여기서 멈추고 다음 요청에서 이어서 확인한다
+                    // (장르를 모르는 채로 넘어가면 그 게임이 결과에서 빠지므로)
+                    if (scans > 0 && countUnknownGenres(f.items) > lookupsLeft) break;
+                    lookupsLeft -= attachGenres(f.items, lookupsLeft);
+                    for (GameDTO g : f.items) {
+                        if (g.getGenres().contains(genre) && scan.seen.add(g.getSteamAppId())) scan.matched.add(g);
+                    }
+                    scan.removed += f.removed;
+                    scan.nextPage++;
+                    scans++;
+                    if (f.rawCount < GENRE_PAGE_SIZE || (f.totalPages > 0 && scan.nextPage >= f.totalPages)
+                            || scan.nextPage >= GENRE_SCAN_MAX_PAGES) {
+                        scan.exhausted = true;
+                    }
+                }
+                int size = scan.matched.size();
+                int from = Math.min(start, size);
+                int to = Math.min(end, size);
+                items = new ArrayList<>(scan.matched.subList(from, to));
+                // 이번 페이지가 끝난 위치를 다음 페이지의 시작으로 기억
+                if (scan.pageStarts.size() == page + 1 && (to > from || !scan.exhausted)) scan.pageStarts.add(to);
+                removed = scan.removed;
+
+                // 총 페이지 수: 시작 위치가 정해진 페이지 + 남은 게임을 24개씩 나눈 페이지
+                int last = scan.pageStarts.size() - 1;
+                int remaining = size - scan.pageStarts.get(last);
+                int counted = last + (remaining > 0 ? (remaining + PAGE_SIZE - 1) / PAGE_SIZE : 0);
+                totalPages = scan.exhausted ? counted : Math.max(counted + 1, page + 2);   // 아직 더 훑을 수 있으면 다음 페이지 버튼을 남긴다
+                totalPages = Math.min(totalPages, MAX_PAGES);   // 서버는 10페이지까지만 받으므로 버튼도 10페이지까지
+            }
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", items);
+        data.put("page", page);
+        data.put("totalPages", totalPages);
+        data.put("pageSize", PAGE_SIZE);
+        data.put("sort", sortKey);
+        data.put("q", keyword);
+        data.put("genre", genre);
+        data.put("budgetKrw", budget == null ? null : budget.intValue());
+        data.put("upperPriceUsd", upperPrice);
+        data.put("exchangeRate", rate.intValue());
+        data.put("removedCount", removed);
+        return data;
+    }
+
+    // CheapShark /deals 한 페이지 조회 결과
+    private static class Fetched {
+        List<GameDTO> items = new ArrayList<>();
+        int removed;
+        int rawCount;      // 필터링 전 응답 개수
+        int totalPages;    // X-Total-Page-Count (없으면 0)
+    }
+
+    // 장르 검색 한 번의 진행 상태 (같은 조건으로 페이지를 넘길 때 재사용)
+    private static class GenreScan {
+        final long created = System.currentTimeMillis();
+        final List<GameDTO> matched = new ArrayList<>();
+        final java.util.Set<Long> seen = new java.util.HashSet<>();
+        final List<Integer> pageStarts = new ArrayList<>(List.of(0));   // 페이지별 시작 위치 (1페이지는 0번째부터)
+        int nextPage = 0;
+        int removed = 0;
+        boolean exhausted = false;
+    }
+
+    private static GenreScan genreScanFor(String key) {
+        long now = System.currentTimeMillis();
+        if (GENRE_SCANS.size() > 100) GENRE_SCANS.clear();
+        GenreScan scan = GENRE_SCANS.get(key);
+        if (scan == null || now - scan.created > GENRE_SCAN_TTL_MS) {
+            scan = new GenreScan();
+            GENRE_SCANS.put(key, scan);
+        }
+        return scan;
+    }
+
+    private Fetched fetchDeals(int page, int pageSize, String sortKey, Integer upperPrice, BigDecimal budget,
+                               String keyword, BigDecimal rate) throws ServiceException {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("storeID", AppConfig.cheapSharkStoreId());
+        params.put("pageNumber", String.valueOf(page));
+        params.put("pageSize", String.valueOf(pageSize));
+        params.put("sortBy", SORTS.get(sortKey));
+        if (upperPrice != null) params.put("upperPrice", String.valueOf(upperPrice));
         if (keyword.isEmpty()) {
             params.put("onSale", "1");     // 추천 목록은 할인 중인 게임만
         } else {
@@ -103,8 +231,8 @@ public class GameService {
             throw new ServiceException(502, "게임 목록 응답을 해석하지 못했습니다.");
         }
 
-        List<GameDTO> items = new ArrayList<>();
-        int removed = 0;
+        Fetched f = new Fetched();
+        f.rawCount = arr.size();
         for (JsonElement el : arr) {
             if (!el.isJsonObject()) continue;
             GameDTO g = fromCheapSharkDeal(el.getAsJsonObject());
@@ -113,36 +241,93 @@ public class GameService {
             // 서버에서 원화 환산가를 다시 계산해 예산 초과 항목 제거
             if (budget != null && g.getEstimatedPriceKrw() != null
                     && budget.compareTo(BigDecimal.valueOf(g.getEstimatedPriceKrw())) < 0) {
-                removed++;
+                f.removed++;
                 continue;
             }
-            items.add(g);
+            f.items.add(g);
         }
-
-        int totalPages = 0;
         String header = res.header("X-Total-Page-Count");
         if (header != null) {
             try {
-                totalPages = Integer.parseInt(header.trim());
+                f.totalPages = Integer.parseInt(header.trim());
             } catch (NumberFormatException ignore) {
-                totalPages = 0;
+                f.totalPages = 0;
             }
         }
-        if (totalPages == 0 && !items.isEmpty()) totalPages = page + 1;
-        totalPages = Math.min(totalPages, MAX_PAGES);   // 너무 많으면 앞 10페이지까지만
+        return f;
+    }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", items);
-        data.put("page", page);
-        data.put("totalPages", totalPages);
-        data.put("pageSize", PAGE_SIZE);
-        data.put("sort", sortKey);
-        data.put("q", keyword);
-        data.put("budgetKrw", budget == null ? null : budget.intValue());
-        data.put("upperPriceUsd", upperPrice);
-        data.put("exchangeRate", rate.intValue());
-        data.put("removedCount", removed);
-        return data;
+    // ===================== 장르 =====================
+
+    // 서버 메모리에 장르가 없는 게임 수 (Steam 에 물어봐야 할 수도 있는 최대 개수)
+    private static int countUnknownGenres(List<GameDTO> items) {
+        int n = 0;
+        for (GameDTO g : items) {
+            if (!GENRE_CACHE.containsKey(g.getSteamAppId())) n++;
+        }
+        return n;
+    }
+
+    // 목록의 각 게임에 장르 채우기: 서버 메모리 -> DB -> Steam appdetails(없는 것만, 동시 요청) 순서
+    // maxLookups: Steam 에 새로 물어볼 수 있는 최대 게임 수 / 반환값: 실제로 Steam 에 요청한 수
+    private int attachGenres(List<GameDTO> items, int maxLookups) {
+        List<Long> missing = new ArrayList<>();
+        for (GameDTO g : items) {
+            List<String> known = GENRE_CACHE.get(g.getSteamAppId());
+            if (known != null) g.setGenres(known);
+            else missing.add(g.getSteamAppId());
+        }
+        if (missing.isEmpty()) return 0;
+
+        try {
+            Map<Long, List<String>> fromDb = gameDAO.findGenresByAppIds(missing);
+            for (GameDTO g : items) {
+                List<String> list = fromDb.get(g.getSteamAppId());
+                if (list != null && !list.isEmpty()) {
+                    GENRE_CACHE.put(g.getSteamAppId(), list);
+                    g.setGenres(list);
+                }
+            }
+        } catch (SQLException e) {
+            // DB 조회 실패 시 Steam 에서 직접 가져온다
+        }
+
+        Map<GameDTO, CompletableFuture<ApiResponse>> calls = new LinkedHashMap<>();
+        for (GameDTO g : items) {
+            if (calls.size() >= maxLookups) break;
+            if (GENRE_CACHE.containsKey(g.getSteamAppId())) continue;
+            Map<String, String> p = new LinkedHashMap<>();
+            p.put("appids", String.valueOf(g.getSteamAppId()));
+            p.put("filters", "genres");
+            p.put("cc", AppConfig.steamCountry());
+            p.put("l", AppConfig.steamLang());
+            calls.put(g, HttpApiUtil.getAsync(AppConfig.steamBaseUrl() + "/appdetails?" + HttpApiUtil.query(p)));
+        }
+        for (Map.Entry<GameDTO, CompletableFuture<ApiResponse>> e : calls.entrySet()) {
+            GameDTO g = e.getKey();
+            try {
+                ApiResponse res = HttpApiUtil.await(e.getValue());
+                JsonObject root = JsonParser.parseString(res.getBody()).getAsJsonObject();
+                JsonObject app = root.getAsJsonObject(String.valueOf(g.getSteamAppId()));
+                List<String> genres = new ArrayList<>();
+                if (app != null && app.has("success") && app.get("success").getAsBoolean()
+                        && app.has("data") && app.get("data").isJsonObject()) {
+                    JsonObject data = app.getAsJsonObject("data");
+                    if (data.has("genres") && data.get("genres").isJsonArray()) {
+                        for (JsonElement el : data.getAsJsonArray("genres")) {
+                            if (!el.isJsonObject()) continue;
+                            String desc = str(el.getAsJsonObject(), "description");
+                            if (desc != null && !desc.isBlank() && !genres.contains(desc.trim())) genres.add(desc.trim());
+                        }
+                    }
+                }
+                GENRE_CACHE.put(g.getSteamAppId(), genres);   // 장르 없는 게임도 기억해서 다시 묻지 않음
+                g.setGenres(genres);
+            } catch (ApiException | JsonParseException | IllegalStateException | ClassCastException ex) {
+                // 이번에는 장르를 못 알아냄 -> 결과에서 빠지고 다음 검색 때 다시 시도
+            }
+        }
+        return calls.size();
     }
 
     // ===================== 상세 =====================
