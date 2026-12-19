@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 세션 쿠키에 SameSite=Lax 적용 (다른 사이트에서 보낸 POST 요청에 쿠키가 실리지 않도록) -->
+<Context>
+    <CookieProcessor className="org.apache.tomcat.util.http.Rfc6265CookieProcessor" sameSiteCookies="lax" />
+</Context>

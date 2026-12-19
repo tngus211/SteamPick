@@ -1,0 +1,327 @@
+/* ===== SteamPick 스팀 다크 테마 ===== */
+:root {
+  --sp-bg: #1b2838;
+  --sp-header: #171a21;
+  --sp-card: #16202d;
+  --sp-card-hover: #1f2c3c;
+  --sp-border: #2a3f5a;
+  --sp-text: #c7d5e0;
+  --sp-muted: #8f98a0;
+  --sp-accent: #66c0f4;
+  --sp-sale-bg: #4c6b22;
+  --sp-sale-text: #beee11;
+  --sp-danger: #c94a4a;
+  --sp-radius: 3px;
+}
+
+html, body { min-height: 100%; }
+body {
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  font-family: "Pretendard", "Malgun Gothic", "Segoe UI", Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+main { flex: 1 0 auto; }
+a { color: var(--sp-accent); text-decoration: none; }
+a:hover { color: #fff; }
+h1, h2, h3, h4, h5 { color: #fff; font-weight: 600; }
+.text-muted, .sp-muted { color: var(--sp-muted) !important; }
+.form-text { color: var(--sp-muted); font-size: .8rem; }
+hr { border-color: var(--sp-border); opacity: 1; }
+
+/* ----- 헤더 ----- */
+.sp-navbar {
+  background: var(--sp-header);
+  border-bottom: 1px solid #000;
+}
+.sp-navbar .navbar-brand {
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.sp-navbar .navbar-brand .brand-mark {
+  display: inline-block;
+  background: var(--sp-accent);
+  color: var(--sp-header);
+  padding: 0 6px;
+  margin-right: 6px;
+  border-radius: var(--sp-radius);
+}
+.sp-navbar .nav-link { color: var(--sp-text); text-transform: uppercase; font-size: .92rem; }
+.sp-navbar .nav-link:hover, .sp-navbar .nav-link.active { color: #fff; border-bottom: 2px solid var(--sp-accent); }
+.sp-navbar .navbar-text { color: var(--sp-muted); }
+.sp-navbar .navbar-toggler { border-color: var(--sp-border); }
+.sp-navbar .navbar-toggler-icon { filter: invert(1); }
+
+/* ----- 공통 박스 ----- */
+.sp-panel {
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: 1.25rem;
+}
+.sp-section-title {
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #fff;
+  border-bottom: 1px solid var(--sp-border);
+  padding-bottom: .4rem;
+  margin: 2rem 0 1rem;
+}
+
+/* ----- 폼 ----- */
+.form-label { color: var(--sp-muted); font-size: .85rem; margin-bottom: .25rem; }
+.form-control, .form-select {
+  background-color: #0e141b;
+  border: 1px solid var(--sp-border);
+  color: #fff;
+  border-radius: var(--sp-radius);
+}
+.form-control:focus, .form-select:focus {
+  background-color: #0e141b;
+  color: #fff;
+  border-color: var(--sp-accent);
+  box-shadow: 0 0 0 .15rem rgba(102, 192, 244, .25);
+}
+.form-control::placeholder { color: #5c6875; }
+.form-select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23c7d5e0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
+.form-check-input { background-color: #0e141b; border-color: var(--sp-border); }
+
+/* ----- 버튼 ----- */
+.btn { border-radius: var(--sp-radius); }
+.btn-sp {
+  background: linear-gradient(to bottom, #47bfff 5%, #1a44c2 95%);
+  border: 0;
+  color: #fff;
+}
+.btn-sp:hover { background: linear-gradient(to bottom, #6fd0ff 5%, #2a5ee0 95%); color: #fff; }
+.btn-buy {
+  background: linear-gradient(to bottom, #75b022 5%, #588a1b 95%);
+  border: 0;
+  color: #d2efa9;
+}
+.btn-buy:hover { background: linear-gradient(to bottom, #8ed629 5%, #6aa621 95%); color: #fff; }
+.btn-outline-sp {
+  border: 1px solid var(--sp-border);
+  color: var(--sp-text);
+  background: transparent;
+}
+.btn-outline-sp:hover, .btn-outline-sp.active { background: var(--sp-card-hover); color: #fff; border-color: var(--sp-accent); }
+.btn-fav-on { background: #3d4d5d; color: #fff; border: 1px solid var(--sp-accent); }
+
+/* ----- 알림 ----- */
+.alert { border-radius: var(--sp-radius); }
+
+/* ----- 게임 카드 ----- */
+.game-card {
+  display: block;
+  height: 100%;
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  color: var(--sp-text);
+  overflow: hidden;
+  transition: background .15s, border-color .15s;
+}
+.game-card:hover { background: var(--sp-card-hover); border-color: var(--sp-accent); color: #fff; }
+.game-card .thumb {
+  width: 100%;
+  aspect-ratio: 231 / 87;
+  object-fit: cover;
+  background: #0e141b;
+  display: block;
+}
+.game-card .body { padding: .75rem; }
+.game-card .title {
+  color: #fff;
+  font-size: .95rem;
+  margin-bottom: .5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-card .meta { font-size: .78rem; color: var(--sp-muted); }
+
+/* 가격 블록 (스팀 스타일: 할인율 뱃지 + 정가 취소선 + 할인가) */
+.price-line { display: flex; align-items: stretch; justify-content: flex-end; gap: 0; }
+.discount-badge {
+  background: var(--sp-sale-bg);
+  color: var(--sp-sale-text);
+  font-weight: 700;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  border-radius: var(--sp-radius) 0 0 var(--sp-radius);
+}
+.price-stack {
+  background: #344654;
+  padding: 2px 8px;
+  text-align: right;
+  line-height: 1.1;
+  border-radius: 0 var(--sp-radius) var(--sp-radius) 0;
+}
+.price-stack.solo { border-radius: var(--sp-radius); }
+.price-stack .orig { color: #738895; text-decoration: line-through; font-size: .75rem; display: block; white-space: nowrap; }
+.price-stack .final { color: var(--sp-sale-text); font-size: .95rem; white-space: nowrap; }
+.price-stack .final.no-sale { color: #fff; }
+
+.metacritic {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  font-weight: 700;
+  font-size: .75rem;
+  padding: 1px 4px;
+  border-radius: var(--sp-radius);
+  color: #fff;
+  background: #66cc33;
+}
+.metacritic.mid { background: #ffcc33; color: #222; }
+.metacritic.low { background: #ff0000; }
+
+/* 이미지 대체 박스 */
+.img-fallback {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  background: #0e141b;
+  color: #4b5866;
+  font-size: .8rem;
+}
+
+/* ----- 예산 빠른 선택 ----- */
+.budget-chips .btn { font-size: .8rem; padding: .15rem .55rem; }
+
+/* ----- 상태 표시 ----- */
+.sp-status {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--sp-muted);
+}
+.sp-status.error { color: #ff8a8a; }
+.spinner-border { color: var(--sp-accent); }
+
+/* ----- 페이지네이션 ----- */
+.pagination .page-link {
+  background: var(--sp-card);
+  border-color: var(--sp-border);
+  color: var(--sp-text);
+  border-radius: 0;
+}
+.pagination .page-item.active .page-link { background: var(--sp-accent); border-color: var(--sp-accent); color: var(--sp-header); }
+.pagination .page-item.disabled .page-link { background: #121a24; color: #4b5866; border-color: var(--sp-border); }
+.pagination .page-link:hover { background: var(--sp-card-hover); color: #fff; }
+
+/* ----- 상세 ----- */
+.detail-hero {
+  width: 100%;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  background: #0e141b;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+}
+.genre-tag {
+  display: inline-block;
+  background: rgba(103, 193, 245, .2);
+  color: var(--sp-accent);
+  padding: 2px 8px;
+  margin: 0 4px 4px 0;
+  font-size: .8rem;
+  border-radius: var(--sp-radius);
+}
+.price-box {
+  background: #0e141b;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: .9rem 1rem;
+}
+.price-box .label { font-size: .8rem; color: var(--sp-muted); }
+.price-box .big { font-size: 1.6rem; color: #fff; font-weight: 700; }
+.price-box .big.sale { color: var(--sp-sale-text); }
+.price-box .orig { color: #738895; text-decoration: line-through; margin-right: .4rem; }
+.shot {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  background: #0e141b;
+}
+.shot:hover { border-color: var(--sp-accent); }
+.description { line-height: 1.7; }
+
+/* 역대 최저가 판단 */
+.verdict-box {
+  border: 1px solid var(--sp-border);
+  border-left: 3px solid var(--sp-muted);
+  border-radius: var(--sp-radius);
+  background: var(--sp-card);
+  padding: .7rem .9rem;
+}
+.verdict-box.best { border-left-color: var(--sp-sale-text); }
+.verdict-box.near { border-left-color: var(--sp-accent); }
+.verdict-box.wait { border-left-color: #e5a83b; }
+.verdict-badge {
+  font-size: .78rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: var(--sp-radius);
+  background: #3d4d5d;
+  color: #fff;
+}
+.verdict-badge.best { background: var(--sp-sale-bg); color: var(--sp-sale-text); }
+.verdict-badge.near { background: rgba(102, 192, 244, .2); color: var(--sp-accent); }
+.verdict-badge.wait { background: rgba(229, 168, 59, .18); color: #f0c060; }
+
+/* 묶음 추천 점수 */
+.score-badge {
+  display: inline-block;
+  font-weight: 700;
+  font-size: .75rem;
+  padding: 1px 6px;
+  border-radius: var(--sp-radius);
+  background: var(--sp-accent);
+  color: var(--sp-header);
+}
+
+/* ----- 별점 / 리뷰 ----- */
+.stars { color: #f5c518; letter-spacing: 1px; }
+.stars .off { color: #3a4a5a; }
+.review-item {
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: .9rem 1rem;
+  margin-bottom: .75rem;
+  list-style: none;
+}
+.review-item.mine { border-left: 3px solid var(--sp-accent); }
+.review-item .content { white-space: pre-wrap; word-break: break-word; margin: .5rem 0 0; }
+.review-list { padding-left: 0; }
+
+/* ----- 찜 목록 ----- */
+.summary-box { font-size: 1.05rem; }
+.summary-box .over { color: #ff8a8a; font-weight: 700; }
+.summary-box .under { color: var(--sp-sale-text); font-weight: 700; }
+.fav-card .thumb { aspect-ratio: 460 / 215; }
+
+/* ----- 테이블 ----- */
+.table-sp { --bs-table-bg: transparent; --bs-table-color: var(--sp-text); --bs-table-border-color: var(--sp-border); }
+.table-sp thead th { color: var(--sp-muted); font-weight: 500; font-size: .85rem; }
+
+/* ----- 인증 화면 ----- */
+.auth-box { max-width: 440px; margin: 2rem auto; }
+
+/* ----- 푸터 ----- */
+.sp-footer {
+  background: var(--sp-header);
+  color: var(--sp-muted);
+  font-size: .82rem;
+  border-top: 1px solid #000;
+  margin-top: 3rem;
+  padding: 1.5rem 0;
+}
+.sp-footer a { color: var(--sp-text); }
